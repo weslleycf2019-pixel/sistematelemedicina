@@ -1,0 +1,16 @@
+# Nada de dados locais, segredos ou dependências instaladas dentro da imagem
+**/node_modules
+**/.venv
+**/__pycache__
+**/.pytest_cache
+frontend/dist
+frontend/tsconfig.tsbuildinfo
+backend/.env
+backend/*.db
+backend/backups
+backend/uploads
+backend/tests
+deploy/.env
+deploy/backups
+.idea
+.git

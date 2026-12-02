@@ -1,0 +1,17 @@
+# HTTPS automático (certificado Let's Encrypt renovado sozinho) para o domínio do .env.
+{$DOMAIN} {
+	encode gzip zstd
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		# Câmera e microfone só para o próprio site (teleconsulta)
+		Permissions-Policy "camera=(self), microphone=(self), geolocation=()"
+		-Server
+	}
+
+	# Repassa tudo (API, WebSocket da videochamada e o site) para o app.
+	reverse_proxy app:8000
+}

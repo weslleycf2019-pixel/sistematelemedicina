@@ -1,0 +1,95 @@
+# Produção do TeleConsult num servidor VPS (Ubuntu + Docker). Passo a passo: deploy/DEPLOY.md
+#
+#   cd deploy && cp .env.example .env   (preencha)
+#   docker compose up -d --build
+#
+# Serviços:
+#   caddy   → HTTPS automático (Let's Encrypt) nas portas 80/443, repassa para o app
+#   app     → FastAPI + front compilado (só acessível pelo caddy)
+#   db      → PostgreSQL (só acessível pelo app)
+#   turn    → coturn, retransmissão de vídeo (portas 3478 e 49160-49200/udp)
+#   backup  → cópia diária do banco e dos arquivos enviados, mantém 14 dias
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [app]
+
+  app:
+    build: { context: .., dockerfile: Dockerfile }
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://teleconsult:${POSTGRES_PASSWORD}@db:5432/teleconsult
+      FRONTEND_URL: https://${DOMAIN}
+      TURN_URLS: turn:${DOMAIN}:3478,turn:${DOMAIN}:3478?transport=tcp
+    volumes:
+      - uploads:/app/backend/uploads
+    depends_on:
+      db: { condition: service_healthy }
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: teleconsult
+      POSTGRES_USER: teleconsult
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U teleconsult -d teleconsult"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  turn:
+    image: coturn/coturn:4.6
+    restart: unless-stopped
+    network_mode: host  # o TURN precisa das portas de mídia direto no IP público
+    command: >
+      -n --listening-port=3478 --fingerprint --no-cli --no-tls --no-dtls
+      --use-auth-secret --static-auth-secret=${TURN_SECRET} --realm=${DOMAIN}
+      --external-ip=${PUBLIC_IP} --min-port=49160 --max-port=49200
+      --no-multicast-peers
+      --denied-peer-ip=0.0.0.0-0.255.255.255 --denied-peer-ip=10.0.0.0-10.255.255.255
+      --denied-peer-ip=127.0.0.0-127.255.255.255 --denied-peer-ip=169.254.0.0-169.254.255.255
+      --denied-peer-ip=172.16.0.0-172.31.255.255 --denied-peer-ip=192.168.0.0-192.168.255.255
+      --total-quota=100 --user-quota=12
+
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./backups:/backups
+      - uploads:/uploads:ro
+    depends_on:
+      db: { condition: service_healthy }
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          d=$$(date +%Y%m%d-%H%M)
+          pg_dump -h db -U teleconsult -d teleconsult -Fc -f /backups/banco-$$d.dump && \
+          tar -czf /backups/arquivos-$$d.tar.gz -C /uploads . && \
+          echo "[backup] ok $$d" || echo "[backup] FALHOU $$d"
+          find /backups -name 'banco-*.dump' -mtime +14 -delete
+          find /backups -name 'arquivos-*.tar.gz' -mtime +14 -delete
+          sleep 86400
+        done
+
+volumes:
+  pgdata:
+  uploads:
+  caddy_data:
+  caddy_config:
