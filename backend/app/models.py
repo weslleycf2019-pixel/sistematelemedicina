@@ -7,7 +7,8 @@ Cada classe abaixo vira uma tabela. Elas foram derivadas das telas do front-end:
   Cadastros ................. Company, Doctor, CompanyDoctor, Department, Position,
                               Risk (+ tabela N:N position_risks), Employee
   Atendimento ............... Consultation (agenda + prontuário + resultado),
-                              Aso, Document, ComplementaryExam
+                              Aso, Document, ComplementaryExam, Cat
+  SST e financeiro .......... SstDocument, Invoice
   Agenda do médico .......... DoctorAvailability, DoctorException
   Apoio ..................... ActivityLog, Notification, Setting
 """
@@ -330,6 +331,8 @@ class Aso(Base):
     coordinator_name: Mapped[str | None] = mapped_column(String(160))
     coordinator_crm: Mapped[str | None] = mapped_column(String(30))
     esocial_sent: Mapped[bool] = mapped_column(Boolean, default=False)
+    esocial_sent_at: Mapped[datetime | None] = mapped_column(DateTime)
+    esocial_receipt: Mapped[str | None] = mapped_column(String(60))  # nº do recibo devolvido pelo eSocial
     # PDF assinado digitalmente (PAdES/ICP-Brasil). Depois de assinado, o arquivo
     # não pode ser regerado (mudaria os bytes e invalidaria a assinatura).
     signed_pdf: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
@@ -365,6 +368,82 @@ class ComplementaryExam(Base):
     performed_at: Mapped[date | None] = mapped_column(Date)
     result: Mapped[str | None] = mapped_column(String(120))
     valid_until: Mapped[date | None] = mapped_column(Date)
+
+
+class Cat(Base):
+    """Comunicação de Acidente de Trabalho (evento S-2210 do eSocial). Registrada pelo RH."""
+    __tablename__ = "cats"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"))
+    tipo_cat: Mapped[str] = mapped_column(String(30), default="Inicial")          # Inicial | Reabertura | Óbito
+    tipo_acidente: Mapped[str] = mapped_column(String(30), default="Típico")     # Típico | Trajeto | Doença
+    data_acidente: Mapped[datetime] = mapped_column(DateTime)
+    horas_trabalhadas: Mapped[str | None] = mapped_column(String(5))             # HH:MM antes do acidente
+    local: Mapped[str] = mapped_column(String(200))
+    parte_corpo: Mapped[str] = mapped_column(String(120))
+    lateralidade: Mapped[str | None] = mapped_column(String(20))
+    agente_causador: Mapped[str] = mapped_column(String(200))
+    descricao: Mapped[str] = mapped_column(Text)
+    houve_afastamento: Mapped[bool] = mapped_column(Boolean, default=False)
+    obito: Mapped[bool] = mapped_column(Boolean, default=False)
+    registro_policial: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Atestado médico do atendimento
+    atendimento_em: Mapped[datetime | None] = mapped_column(DateTime)
+    medico_nome: Mapped[str | None] = mapped_column(String(160))
+    medico_crm: Mapped[str | None] = mapped_column(String(30))
+    cid: Mapped[str | None] = mapped_column(String(10))
+    diagnostico: Mapped[str | None] = mapped_column(Text)
+    # eSocial
+    esocial_sent: Mapped[bool] = mapped_column(Boolean, default=False)
+    esocial_sent_at: Mapped[datetime | None] = mapped_column(DateTime)
+    esocial_receipt: Mapped[str | None] = mapped_column(String(60))
+    created_by: Mapped[str] = mapped_column(String(160), default="Sistema")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+    company: Mapped[Company] = relationship()
+    employee: Mapped[Employee] = relationship()
+
+
+class SstDocument(Base):
+    """Documentos de SST da empresa (PGR, PCMSO, LTCAT...), enviados pela equipe administrativa."""
+    __tablename__ = "sst_documents"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
+    tipo: Mapped[str] = mapped_column(String(40))
+    name: Mapped[str] = mapped_column(String(200))
+    path: Mapped[str] = mapped_column(String(400))
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    valid_until: Mapped[date | None] = mapped_column(Date)
+    notes: Mapped[str | None] = mapped_column(String(300))
+    uploaded_by: Mapped[str] = mapped_column(String(160), default="Sistema")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+    company: Mapped[Company] = relationship()
+
+
+class Invoice(Base):
+    """Fatura mensal de uma empresa (aba Financeiro, só para a equipe administrativa)."""
+    __tablename__ = "invoices"
+    __table_args__ = (UniqueConstraint("company_id", "competencia"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
+    competencia: Mapped[str] = mapped_column(String(7))          # AAAA-MM
+    exames: Mapped[int] = mapped_column(Integer, default=0)
+    valor_centavos: Mapped[int] = mapped_column(Integer, default=0)
+    vencimento: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(20), default="Pendente")  # Pendente | Paga | Cancelada
+    paga_em: Mapped[date | None] = mapped_column(Date)
+    numero_nf: Mapped[str | None] = mapped_column(String(30))
+    nf_emitida_em: Mapped[date | None] = mapped_column(Date)
+    nf_path: Mapped[str | None] = mapped_column(String(400))
+    nf_name: Mapped[str | None] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+    company: Mapped[Company] = relationship()
 
 
 # ----------------------------------------------------------------------------

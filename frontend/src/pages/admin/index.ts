@@ -6,3 +6,7 @@ export { Doctors } from "./Doctors";
 export { EmployeeDetail, Employees } from "./Employees";
 export { Reports } from "./Reports";
 export { SettingsPage } from "./Settings";
+export { Cats } from "./Cats";
+export { Esocial } from "./Esocial";
+export { Financeiro } from "./Financeiro";
+export { SstDocuments } from "./SstDocuments";

@@ -21,9 +21,9 @@ from datetime import date, datetime, time, timedelta
 from sqlalchemy.orm import Session
 
 from .models import (
-    ActivityLog, Aso, Company, CompanyDoctor, ComplementaryExam, Consultation, ConsultationStatus,
+    ActivityLog, Aso, Cat, Company, CompanyDoctor, ComplementaryExam, Consultation, ConsultationStatus,
     Department, Doctor, DoctorAvailability, Employee, EmployeeStatus, ExamResult, ExamType, Notification,
-    Position, Risk, Role, Setting, User,
+    Invoice, Position, Risk, Role, Setting, User,
 )
 from .security import hash_password, new_magic_token
 from .services.utils import add_months
@@ -288,6 +288,47 @@ def seed(db: Session) -> None:
         ComplementaryExam(employee_id=emps["Fernanda Lima"].id, name="Audiometria", performed_at=ago(280), result="Normal", valid_until=add_months(ago(280), 12)),
         ComplementaryExam(employee_id=emps["Fernanda Lima"].id, name="Espirometria", performed_at=None, result=None, valid_until=None),
     ])
+
+    # ----------------------------------------------------------- CATs (S-2210)
+    db.add_all([
+        Cat(company_id=tc.id, employee_id=emps["Carlos Mendes"].id, tipo_cat="Inicial", tipo_acidente="Típico",
+            data_acidente=datetime.combine(ago(40), time(10, 30)), horas_trabalhadas="02:30",
+            local="Oficina de manutenção — bloco B", parte_corpo="Mão", lateralidade="Esquerda",
+            agente_causador="Ferramenta manual (chave de boca)",
+            descricao="Ao apertar um parafuso, a chave escapou e atingiu a mão esquerda, causando corte superficial.",
+            houve_afastamento=False, atendimento_em=datetime.combine(ago(40), time(11, 15)),
+            medico_nome="Dra. Paula Freitas", medico_crm="CRM/SP 223344", cid="S61.9",
+            diagnostico="Ferimento corto-contuso superficial", esocial_sent=True,
+            esocial_sent_at=datetime.combine(ago(39), time(9)), esocial_receipt="1.2.0000000012345678",
+            created_by="Renata Silva", created_at=datetime.combine(ago(40), time(14))),
+        Cat(company_id=tc.id, employee_id=emps["Fernanda Lima"].id, tipo_cat="Inicial", tipo_acidente="Trajeto",
+            data_acidente=datetime.combine(ago(1), time(7, 40)), local="Av. Paulista, altura do nº 900",
+            parte_corpo="Joelho", lateralidade="Direita", agente_causador="Queda de bicicleta",
+            descricao="A caminho do trabalho, a funcionária caiu da bicicleta e machucou o joelho direito.",
+            houve_afastamento=True, atendimento_em=datetime.combine(ago(1), time(8, 30)),
+            medico_nome="Dr. Rafael Moura", medico_crm="CRM/SP 556677", cid="S80.0",
+            diagnostico="Contusão do joelho", created_by="Renata Silva", created_at=datetime.combine(ago(1), time(10))),
+    ])
+
+    # ----------------------------------------------------------- Faturas (Financeiro)
+    db.flush()
+    price = 15000
+    for offset in (2, 1):
+        start = add_months(today.replace(day=1), -offset)
+        end = add_months(start, 1)
+        for comp in companies.values():
+            n = db.query(Consultation).filter(
+                Consultation.company_id == comp.id, Consultation.status.in_([S.aso_emitido, S.aso_pendente]),
+                Consultation.scheduled_at >= datetime.combine(start, time.min),
+                Consultation.scheduled_at < datetime.combine(end, time.min)).count()
+            if not n:
+                continue
+            paid = offset == 2
+            db.add(Invoice(company_id=comp.id, competencia=f"{start:%Y-%m}", exames=n, valor_centavos=n * price,
+                           vencimento=end.replace(day=10), status="Paga" if paid else "Pendente",
+                           paga_em=end.replace(day=8) if paid else None,
+                           numero_nf=f"{2026000 + comp.id * 10 + offset}" if paid else None,
+                           nf_emitida_em=end.replace(day=2) if paid else None))
 
     # ----------------------------------------------------------- Log e notificações
     logs = [

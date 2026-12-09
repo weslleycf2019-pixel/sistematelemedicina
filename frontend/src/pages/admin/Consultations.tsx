@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Download, Eye, Video } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
-  Badge, BTN, Card, fs, Loader, Modal, PageHeader, R, ResultBadge, SearchInput, STATUS_VARIANT, Table, TableFooter, Td, Tr, TYPE_VARIANT,
+  Badge, BTN, Card, ConsultStatusBadge, consultStatus, fs, Loader, Modal, PageHeader, R, ResultBadge, SearchInput, Table, TableFooter, Td, Tr, TYPE_VARIANT,
 } from "../../components/ui";
 import { downloadUrl } from "../../lib/api";
 import { useApi } from "../../lib/hooks";
@@ -13,7 +13,7 @@ export function Consultations() {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<Consultation | null>(null);
   const state = useApi<Consultation[]>("admin", "/api/admin/consultations");
-  const all = state.data ?? [];
+  const all = (state.data ?? []).filter((c) => consultStatus(c.status));
   const list = all.filter((c) => `${c.func} ${c.medico} ${c.empresa}`.toLowerCase().includes(q.toLowerCase()));
   const live = all.filter((c) => c.status === "Em andamento").length;
 
@@ -34,7 +34,7 @@ export function Consultations() {
                 <Td px="px-3" strong>{c.func}</Td><Td px="px-3" muted>{c.empresa}</Td><Td px="px-3">{c.medico}</Td>
                 <Td px="px-3"><Badge variant={TYPE_VARIANT[c.tipo]}>{c.tipo}</Badge></Td>
                 <Td px="px-3" muted>{c.data}</Td><Td px="px-3" className="text-text-muted">{c.duracao}</Td>
-                <Td px="px-3"><Badge variant={STATUS_VARIANT[c.status]} dot>{c.status}</Badge></Td>
+                <Td px="px-3"><ConsultStatusBadge status={c.status} /></Td>
                 <Td px="px-3"><ResultBadge value={c.resultado} /></Td>
                 <Td px="px-3"><button className="p-1 text-text-muted hover:text-primary"><Eye className="w-4 h-4" strokeWidth={1.5} /></button></Td>
               </Tr>
@@ -45,7 +45,7 @@ export function Consultations() {
       )}</Loader>
       {sel && (
         <Modal title={sel.func} onClose={() => setSel(null)} width={520}
-          subtitle={<div className="flex items-center gap-2 mt-1"><Badge variant={STATUS_VARIANT[sel.status]} dot>{sel.status}</Badge><Badge variant={TYPE_VARIANT[sel.tipo]}>{sel.tipo}</Badge></div>}
+          subtitle={<div className="flex items-center gap-2 mt-1"><ConsultStatusBadge status={sel.status} /><Badge variant={TYPE_VARIANT[sel.tipo]}>{sel.tipo}</Badge></div>}
           footer={<><button onClick={() => setSel(null)} className={BTN.ghost}>Fechar</button>
             <button onClick={() => navigate(`/admin/employees/${sel.employee_id}`)} className={BTN.outline}>Ver ficha do funcionário</button></>}>
           <div className="grid grid-cols-2 gap-4">

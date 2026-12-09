@@ -42,6 +42,18 @@ def availability_summary(d: Doctor) -> str:
     return f"{label} {start}–{end}"
 
 
+def agenda_simple(d: Doctor) -> dict:
+    """Agenda no formato do campo Horários (dias + início/fim). uniform=False quando o médico montou
+    blocos diferentes por dia em Minha Agenda (aí o formulário avisa que salvar substitui tudo)."""
+    if not d.availability:
+        return {"days": [], "start": "08:00", "end": "17:00", "uniform": True}
+    days = sorted({a.weekday for a in d.availability})
+    windows = {(a.start, a.end) for a in d.availability}
+    uniform = len(windows) == 1 and len(d.availability) == len(days)
+    return {"days": days, "start": min(a.start for a in d.availability).strftime("%H:%M"),
+            "end": max(a.end for a in d.availability).strftime("%H:%M"), "uniform": uniform}
+
+
 def doctor_out(d: Doctor, consultas: int = 0) -> dict:
     return {
         "id": d.id, "user_id": d.user_id, "name": d.user.name, "crm": d.crm_label, "crm_numero": d.crm, "uf": d.uf,
@@ -51,7 +63,7 @@ def doctor_out(d: Doctor, consultas: int = 0) -> dict:
         "empresas": len(d.company_links), "consultas": consultas,
         "desde": u.fmt_month_year(d.created_at),
         "empresaList": [l.company.fantasia for l in d.company_links],
-        "horarios": availability_summary(d),
+        "horarios": availability_summary(d), "agenda": agenda_simple(d),
         "certificacoes": json.loads(d.certificacoes) if d.certificacoes else [],
         "certificado": {"subject": d.cert_subject, "valid_until": u.fmt_date(d.cert_valid_until.date())}
         if d.cert_subject and d.cert_valid_until else None,

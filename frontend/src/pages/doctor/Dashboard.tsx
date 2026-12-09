@@ -3,7 +3,7 @@ import { AlertTriangle, Check, Clock, Filter, Download, FileText, User, Calendar
 import { useNavigate, useParams } from "react-router-dom";
 import {
   Avatar, Badge, BTN, Breadcrumb, Card, fs, InfoRows, Loader, Modal, R, RC, RESULT_VARIANT, ResultBadge, SearchInput,
-  STATUS_VARIANT, Table, Td, Tr, TYPE_VARIANT,
+  CONSULT_STATUSES, ConsultStatusBadge, consultStatus, Table, Td, Tr, TYPE_VARIANT,
 } from "../../components/ui";
 import { downloadUrl } from "../../lib/api";
 import { useApi } from "../../lib/hooks";
@@ -115,9 +115,9 @@ export function Consultations() {
   const [status, setStatus] = useState("Todos");
   const [sel, setSel] = useState<Consultation | null>(null);
   const state = useApi<Consultation[]>("doctor", "/api/doctor/consultations");
-  const all = state.data ?? [];
-  const statuses = ["Todos", ...Array.from(new Set(all.map((c) => c.status)))];
-  const list = all.filter((c) => (status === "Todos" || c.status === status) && `${c.func} ${c.empresa}`.toLowerCase().includes(q.toLowerCase()));
+  const all = (state.data ?? []).filter((c) => consultStatus(c.status));
+  const statuses = ["Todos", ...CONSULT_STATUSES];
+  const list = all.filter((c) => (status === "Todos" || consultStatus(c.status) === status) && `${c.func} ${c.empresa}`.toLowerCase().includes(q.toLowerCase()));
 
   return (
     <div>
@@ -127,7 +127,7 @@ export function Consultations() {
       </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {[{ l: "Total", v: all.length }, { l: "Concluídas", v: all.filter((c) => ["ASO Emitido", "ASO Pendente"].includes(c.status)).length },
-          { l: "ASO Pendente", v: all.filter((c) => c.status === "ASO Pendente").length }, { l: "No-show", v: all.filter((c) => c.status === "No-show").length }].map((s) => (
+          { l: "ASO Pendente", v: all.filter((c) => c.status === "ASO Pendente").length }, { l: "Em espera", v: all.filter((c) => consultStatus(c.status) === "Em espera").length }].map((s) => (
           <Card key={s.l} className="p-4"><p className="text-text-secondary mb-1" style={fs("xs")}>{s.l}</p><p style={fs("h1", "bold")}>{s.v}</p></Card>
         ))}
       </div>
@@ -148,7 +148,7 @@ export function Consultations() {
               <Tr key={c.id} onClick={() => setSel(c)}>
                 <Td><div className="flex items-center gap-2.5"><Avatar name={c.func} /><div><p style={fs("sm", "medium")}>{c.func}</p><p className="text-text-muted" style={fs("xs")}>{c.cargo}</p></div></div></Td>
                 <Td muted>{c.empresa}</Td><Td><Badge variant={TYPE_VARIANT[c.tipo]}>{c.tipo}</Badge></Td><Td muted>{c.data}</Td><Td muted>{c.duracao}</Td>
-                <Td><Badge variant={STATUS_VARIANT[c.status]} dot>{c.status}</Badge></Td><Td><ResultBadge value={c.resultado} /></Td>
+                <Td><ConsultStatusBadge status={c.status} /></Td><Td><ResultBadge value={c.resultado} /></Td>
               </Tr>
             ))}
           </Table>
@@ -166,7 +166,7 @@ export function Consultations() {
           </>}>
           <div className="space-y-5">
             <div className="flex items-center gap-2 flex-wrap">
-              <Badge variant={STATUS_VARIANT[sel.status]} dot>{sel.status}</Badge><Badge variant={TYPE_VARIANT[sel.tipo]}>{sel.tipo}</Badge>
+              <ConsultStatusBadge status={sel.status} /><Badge variant={TYPE_VARIANT[sel.tipo]}>{sel.tipo}</Badge>
               {sel.resultado !== "—" && <Badge variant={RESULT_VARIANT[sel.resultado]}>{sel.resultado}</Badge>}
             </div>
             <div className={`bg-surface-hover p-4 ${RC}`}>
@@ -179,7 +179,7 @@ export function Consultations() {
             </div>
             <div className={`border border-border p-4 ${RC}`}>
               <div className="flex items-center gap-2 mb-3"><Calendar className="w-4 h-4 text-text-muted" strokeWidth={1.5} /><span style={fs("sm", "semibold")}>Informações</span></div>
-              <InfoRows rows={[{ l: "Data/Hora", v: sel.data }, { l: "Duração", v: sel.duracao }, { l: "Tipo de Exame", v: sel.tipo }, { l: "Status", v: sel.status }]} />
+              <InfoRows rows={[{ l: "Data/Hora", v: sel.data }, { l: "Duração", v: sel.duracao }, { l: "Tipo de Exame", v: sel.tipo }, { l: "Status", v: consultStatus(sel.status) ?? sel.status }]} />
             </div>
             {sel.obs && (
               <div className={`border border-border p-4 ${RC}`}>

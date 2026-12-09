@@ -1,16 +1,18 @@
 import { useState } from "react";
-import { Building2, FileCheck, Shield, Users, Video } from "lucide-react";
+import { Building2, CircleDollarSign, FileCheck, Shield, TriangleAlert, Users, Video } from "lucide-react";
 import { Card, fs, Loader, Pills, SearchInput } from "../../components/ui";
 import { useApi } from "../../lib/hooks";
 
 type Group = { date: string; entries: { time: string; type: string; desc: string; user: string; empresa: string }[] };
-const TYPES = ["Todos", "Consultas", "ASO", "Funcionários", "Empresas", "Auth"];
+const TYPES = ["Todos", "Consultas", "ASO", "CAT", "Funcionários", "Empresas", "Financeiro", "Auth"];
 const STYLE: Record<string, { icon: typeof Video; color: string }> = {
   Consultas: { icon: Video, color: "text-primary bg-primary-subtle" },
   ASO: { icon: FileCheck, color: "text-success bg-success/10" },
   Funcionários: { icon: Users, color: "text-info bg-info/10" },
   Empresas: { icon: Building2, color: "text-admin-purple bg-admin-purple-light" },
   Auth: { icon: Shield, color: "text-warning bg-warning/10" },
+  CAT: { icon: TriangleAlert, color: "text-destructive bg-destructive/10" },
+  Financeiro: { icon: CircleDollarSign, color: "text-success bg-success/10" },
 };
 
 export function ActivityLog() {

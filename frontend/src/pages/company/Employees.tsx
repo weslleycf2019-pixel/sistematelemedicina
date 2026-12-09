@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Ban, CalendarPlus, CircleAlert, CircleCheckBig, Download, Eye, FlaskConical, Info, Pencil, Plus, Upload, X } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { EmployeeEditModal } from "../../components/EmployeeForm";
 import { ExamsPanel } from "../../components/ExamsPanel";
 import {
@@ -9,7 +9,8 @@ import {
 } from "../../components/ui";
 import { api, downloadFile } from "../../lib/api";
 import { useApi, useToast } from "../../lib/hooks";
-import type { Employee } from "../../lib/types";
+import type { Employee, EmployeeDetail } from "../../lib/types";
+import { EmployeeDetailView } from "../admin/Employees";
 
 type Dept = { id: number; name: string; positions: { id: number; cargo: string }[] };
 
@@ -66,14 +67,14 @@ export function Employees() {
               </thead>
               <tbody>
                 {list.map((e) => (
-                  <Tr key={e.id} onClick={() => setEditing(e)}>
+                  <Tr key={e.id} onClick={() => navigate(`/company/employees/${e.id}`)}>
                     <td className="px-4" onClick={(ev) => ev.stopPropagation()}><input type="checkbox" checked={selected.has(e.id)} onChange={() => toggle(e.id)} className="w-4 h-4 accent-primary" /></td>
                     <Td px="px-3" strong>{e.name}</Td><Td px="px-3" muted>{e.cpf}</Td><Td px="px-3">{e.dept}</Td><Td px="px-3">{e.cargo}</Td>
                     <Td px="px-3"><Badge variant={EMP_STATUS_VARIANT[e.status]}>{e.status}</Badge></Td>
                     <Td px="px-3" muted>{e.ultimo}</Td>
                     <Td px="px-3"><Badge variant={e.periodico_variant}>{e.periodico}</Badge></Td>
                     <Td px="px-3"><RowMenu items={[
-                      { icon: Eye, label: "Ver detalhes", action: () => setEditing(e) },
+                      { icon: Eye, label: "Ver ficha completa", action: () => navigate(`/company/employees/${e.id}`) },
                       { icon: Pencil, label: "Editar dados", action: () => setEditing(e) },
                       { icon: CalendarPlus, label: "Agendar exame", action: () => navigate(`/company/schedule?employee=${e.id}`) },
                       { icon: FlaskConical, label: "Exames complementares", action: () => setExams(e) },
@@ -273,5 +274,26 @@ export function EmployeeImport() {
         </div>
       )}
     </div>
+  );
+}
+
+/** E12 — Ficha do funcionário no Portal da Empresa. */
+export function EmployeePage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [editing, setEditing] = useState(false);
+  const state = useApi<EmployeeDetail>("company", `/api/company/employees/${id}`);
+  return (
+    <Loader state={state}>{(d) => (
+      <>
+        <EmployeeDetailView portal="company" data={d} onEdit={() => setEditing(true)} backTo="/company/employees"
+          actions={d.employee.status !== "Desligado" && (
+            <button onClick={() => navigate(`/company/schedule?employee=${d.employee.id}`)} className={BTN.primary}>
+              <CalendarPlus className="w-4 h-4" strokeWidth={1.5} /> Agendar exame
+            </button>
+          )} />
+        {editing && <EmployeeEditModal portal="company" employee={d.employee} onClose={() => setEditing(false)} onSaved={state.reload} />}
+      </>
+    )}</Loader>
   );
 }

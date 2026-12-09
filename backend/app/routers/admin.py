@@ -16,11 +16,11 @@ from ..config import settings
 from ..database import get_db
 from ..deps import require_role
 from ..models import (
-    ActivityLog, Aso, Company, CompanyDoctor, ComplementaryExam, Consultation, ConsultationStatus, Doctor, Employee,
-    EmployeeStatus, Risk, Role, Setting, User, position_risks,
+    ActivityLog, Aso, Company, CompanyDoctor, ComplementaryExam, Consultation, ConsultationStatus, Doctor,
+    DoctorAvailability, Employee, EmployeeStatus, Risk, Role, Setting, User, position_risks,
 )
 from ..schemas import (
-    ChangeEmailIn, CompanyIn, CompanyRoleIn, CompanyStatusIn, DoctorIn, DoctorStatusIn, EmployeeUpdate, ExamIn,
+    ChangeEmailIn, CompanyIn, CompanyRoleIn, CompanyStatusIn, DoctorIn, HorariosIn, DoctorStatusIn, EmployeeUpdate, ExamIn,
     InviteUserIn, LinkDoctorIn, RiskIn, SettingsIn, UserStatusIn,
 )
 from ..security import hash_password, set_password
@@ -28,6 +28,7 @@ from ..services.employees import update_employee
 from ..services.events import log_activity, notify_admins
 from ..services.exams import apply_exam, employee_exams, exam_out
 from ..services.mailer import MailError, send_invite
+from ..services.sst import esocial_profile
 from ..services.serializers import (
     DONE, company_out, consultation_out, doctor_out, employee_out,
 )
@@ -314,13 +315,30 @@ def list_doctors(q: str = "", _: User = Admin, db: Session = Depends(get_db)):
     return [doctor_out(d, counts.get(d.id, 0)) for d in doctors]
 
 
+def _set_horarios(db: Session, doctor: Doctor, h: HorariosIn) -> None:
+    """Substitui a disponibilidade semanal do médico (a mesma tela Minha Agenda) por um horário único."""
+    try:
+        start, end = time.fromisoformat(h.start), time.fromisoformat(h.end)
+    except ValueError:
+        raise HTTPException(422, "Horário inválido")
+    if start >= end:
+        raise HTTPException(422, "O início do horário deve ser antes do fim")
+    if any(d not in range(7) for d in h.days):
+        raise HTTPException(422, "Dia da semana inválido")
+    db.query(DoctorAvailability).filter(DoctorAvailability.doctor_id == doctor.id).delete()
+    for day in sorted(set(h.days)):
+        db.add(DoctorAvailability(doctor_id=doctor.id, weekday=day, start=start, end=end))
+
+
 @router.post("/doctors", status_code=201)
 def create_doctor(body: DoctorIn, user: User = Admin, db: Session = Depends(get_db)):
     u, extra = _create_user(db, body.name, body.email, Role.doctor)
-    doctor = Doctor(user_id=u.id, crm=body.crm.strip(), uf=body.uf.upper(), especialidade=body.especialidade,
-                    telefone=body.telefone)
+    doctor = Doctor(user_id=u.id, crm=body.crm.strip(), uf=body.uf.upper(),
+                    especialidade=body.especialidade or "Medicina do Trabalho", telefone=body.telefone)
     db.add(doctor)
     db.flush()
+    if body.horarios:
+        _set_horarios(db, doctor, body.horarios)
     log_activity(db, "Auth", f"Médico {u.name} cadastrado", user.name)
     db.commit()
     return {**doctor_out(doctor), **extra}
@@ -340,8 +358,14 @@ def update_doctor(doctor_id: int, body: DoctorIn, user: User = Admin, db: Sessio
     if db.query(User).filter(User.email == email, User.id != d.user_id).first():
         raise HTTPException(409, "Email já utilizado")
     d.user.name, d.user.email = body.name.strip(), email
-    d.crm, d.uf, d.especialidade, d.telefone = body.crm.strip(), body.uf.upper(), body.especialidade, body.telefone
+    d.crm, d.uf, d.telefone = body.crm.strip(), body.uf.upper(), body.telefone
+    if body.especialidade:
+        d.especialidade = body.especialidade
+    if body.horarios:
+        _set_horarios(db, d, body.horarios)
+        log_activity(db, "Consultas", f"Horários de {d.user.name} alterados pelo admin", user.name)
     db.commit()
+    db.refresh(d)
     return doctor_out(d, _doctor_counts(db).get(d.id, 0))
 
 
@@ -383,6 +407,7 @@ def employee_detail_data(db: Session, e: Employee) -> dict:
                      "duration": consultation_out(c)["duracao"], "aso": c.aso is not None,
                      "aso_id": c.aso.id if c.aso else None, "restrictions": c.restricoes} for c in history],
         "exams": employee_exams(e),
+        "esocial": esocial_profile(e),
     }
 
 

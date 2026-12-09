@@ -4,7 +4,7 @@ import { Calendar, CalendarClock, CalendarX2, CircleCheckBig, Copy, Download, Fi
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CancelModal, RescheduleModal } from "../../components/ConsultationActions";
 import {
-  Badge, BTN, Card, fs, InfoRows, Loader, Modal, PageHeader, R, RC, RESULT_VARIANT, ResultBadge, SearchInput, STATUS_VARIANT,
+  Badge, BTN, Card, ConsultStatusBadge, consultStatus, fs, InfoRows, Loader, Modal, PageHeader, R, RC, RESULT_VARIANT, ResultBadge, SearchInput,
   Table, Td, Tr, TYPE_VARIANT,
 } from "../../components/ui";
 import { api, downloadFile, downloadUrl } from "../../lib/api";
@@ -18,7 +18,7 @@ export function Consultations() {
   const [action, setAction] = useState<{ kind: "reschedule" | "cancel"; c: Consultation } | null>(null);
   const state = useApi<Consultation[]>("company", "/api/company/consultations");
   const startAction = (kind: "reschedule" | "cancel") => { if (sel) { setAction({ kind, c: sel }); setSel(null); } };
-  const list = (state.data ?? []).filter((c) => `${c.func} ${c.medico}`.toLowerCase().includes(q.toLowerCase()));
+  const list = (state.data ?? []).filter((c) => consultStatus(c.status) && `${c.func} ${c.medico}`.toLowerCase().includes(q.toLowerCase()));
 
   return (
     <div>
@@ -29,7 +29,7 @@ export function Consultations() {
             {list.map((c) => (
               <Tr key={c.id} onClick={() => setSel(c)}>
                 <Td strong>{c.func}</Td><Td><Badge variant={TYPE_VARIANT[c.tipo]}>{c.tipo}</Badge></Td><Td>{c.medico}</Td><Td muted>{c.data}</Td>
-                <Td><Badge variant={STATUS_VARIANT[c.status]} dot>{c.status}</Badge></Td>
+                <Td><ConsultStatusBadge status={c.status} /></Td>
                 <Td><ResultBadge value={c.resultado} /></Td>
                 <Td>{c.aso_id ? (
                   <a href={downloadUrl(`/api/asos/${c.aso_id}/pdf`, "company")} onClick={(e) => e.stopPropagation()} className="p-1.5 text-primary hover:bg-primary-subtle/30 rounded inline-flex"><Download className="w-4 h-4" strokeWidth={1.5} /></a>
@@ -51,7 +51,7 @@ export function Consultations() {
             {sel.aso_id && <a href={downloadUrl(`/api/asos/${sel.aso_id}/pdf`, "company")} className={BTN.primary}><Download className="w-4 h-4" /> Baixar ASO</a>}</>}>
           <div className="space-y-5">
             <div className="flex items-center gap-2 flex-wrap">
-              <Badge variant={STATUS_VARIANT[sel.status]} dot>{sel.status}</Badge><Badge variant={TYPE_VARIANT[sel.tipo]}>{sel.tipo}</Badge>
+              <ConsultStatusBadge status={sel.status} /><Badge variant={TYPE_VARIANT[sel.tipo]}>{sel.tipo}</Badge>
               {sel.resultado !== "—" && <Badge variant={RESULT_VARIANT[sel.resultado]}>{sel.resultado}</Badge>}
             </div>
             <div className={`bg-surface-hover p-4 ${RC}`}>

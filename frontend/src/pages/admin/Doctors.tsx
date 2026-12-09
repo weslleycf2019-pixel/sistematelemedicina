@@ -9,17 +9,28 @@ import { api, inviteMessage } from "../../lib/api";
 import { useApi, useToast } from "../../lib/hooks";
 import { UFS, type Doctor } from "../../lib/types";
 
+const DAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+
 function DoctorForm({ initial, onClose, onSaved }: { initial?: Doctor; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
   const [f, setF] = useState({
     name: initial?.name ?? "", email: initial?.email ?? "", crm: initial?.crm_numero ?? "", uf: initial?.uf ?? "SP",
-    telefone: initial && initial.telefone !== "—" ? initial.telefone : "", especialidade: initial?.esp ?? "Medicina do Trabalho",
+    telefone: initial && initial.telefone !== "—" ? initial.telefone : "",
   });
+  // Horários: dias marcados + início/fim (vira a disponibilidade semanal do médico, a mesma de "Minha Agenda").
+  const agenda = initial?.agenda ?? { days: [0, 1, 2, 3, 4], start: "08:00", end: "17:00", uniform: true };
+  const [h, setH] = useState({ days: agenda.days, start: agenda.start, end: agenda.end });
+  const [hTouched, setHTouched] = useState(!initial);
+  const setHor = (v: Partial<typeof h>) => { setH((x) => ({ ...x, ...v })); setHTouched(true); };
+  const toggleDay = (d: number) => setHor({ days: h.days.includes(d) ? h.days.filter((x) => x !== d) : [...h.days, d].sort() });
+  const hValid = h.days.length > 0 && h.start < h.end;
   const save = async () => {
+    // Na edição, só manda os horários se foram mexidos: não sobrescreve a agenda que o médico montou.
+    const body = { ...f, horarios: hTouched ? h : null };
     try {
       const r = initial
-        ? await api("admin").put(`/api/admin/doctors/${initial.id}`, f)
-        : await api("admin").post<{ temp_password?: string; email_sent?: boolean }>("/api/admin/doctors", f);
+        ? await api("admin").put(`/api/admin/doctors/${initial.id}`, body)
+        : await api("admin").post<{ temp_password?: string; email_sent?: boolean }>("/api/admin/doctors", body);
       toast(initial ? "Médico salvo" : inviteMessage("Médico cadastrado.", r as { temp_password?: string; email_sent?: boolean }));
       onSaved();
       onClose();
@@ -29,16 +40,30 @@ function DoctorForm({ initial, onClose, onSaved }: { initial?: Doctor; onClose: 
   return (
     <Modal title={initial ? "Editar Médico" : "Adicionar Médico"} onClose={onClose} width={500}
       footer={<><button onClick={onClose} className={BTN.ghost}>Cancelar</button>
-        <button onClick={save} disabled={!f.name || !f.email || !f.crm} className={BTN.primary}>{initial ? "Salvar" : "Cadastrar"}</button></>}>
+        <button onClick={save} disabled={!f.name || !f.email || !f.crm || (hTouched && !hValid)} className={BTN.primary}>{initial ? "Salvar" : "Cadastrar"}</button></>}>
       <div className="space-y-4">
         <Field label="Nome completo">{input("name", "Dr. Nome")}</Field>
         <Field label="Email">{input("email", "medico@email.com")}</Field>
         <Field label="Telefone">{input("telefone", "(11) 99999-9999")}</Field>
         <Field label="CRM">{input("crm", "123456")}</Field>
-        <div className="grid grid-cols-2 gap-4">
-          <Field label="UF"><select value={f.uf} onChange={(e) => setF({ ...f, uf: e.target.value })} className={INPUT}>{UFS.map((u) => <option key={u}>{u}</option>)}</select></Field>
-          <Field label="Especialidade"><select value={f.especialidade} onChange={(e) => setF({ ...f, especialidade: e.target.value })} className={INPUT}><option>Medicina do Trabalho</option></select></Field>
-        </div>
+        <Field label="UF"><select value={f.uf} onChange={(e) => setF({ ...f, uf: e.target.value })} className={INPUT}>{UFS.map((u) => <option key={u}>{u}</option>)}</select></Field>
+        <Field label="Horários">
+          <div className="flex gap-1.5 flex-wrap mb-3">
+            {DAYS.map((d, i) => (
+              <button key={d} type="button" onClick={() => toggleDay(i)} style={fs("xs", "medium")}
+                className={`h-8 w-12 rounded-full transition-colors ${h.days.includes(i) ? "bg-primary text-primary-foreground" : "bg-card border border-border text-text-secondary hover:bg-surface-hover"}`}>{d}</button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div><span className="block mb-1 text-text-muted" style={fs("xs")}>Início</span><input type="time" value={h.start} onChange={(e) => setHor({ start: e.target.value })} className={INPUT} /></div>
+            <div><span className="block mb-1 text-text-muted" style={fs("xs")}>Fim</span><input type="time" value={h.end} onChange={(e) => setHor({ end: e.target.value })} className={INPUT} /></div>
+          </div>
+          {hTouched && !hValid && <p className="text-destructive mt-1" style={fs("xs")}>Marque pelo menos um dia e um início antes do fim.</p>}
+          {initial && !agenda.uniform && (
+            <p className="text-warning mt-2" style={fs("xs")}>Hoje: {initial.horarios}, com horários diferentes por dia. Se você alterar aqui, a agenda inteira passa a ser este horário único.</p>
+          )}
+          {initial && agenda.days.length === 0 && <p className="text-text-muted mt-2" style={fs("xs")}>O médico ainda não tem horários cadastrados.</p>}
+        </Field>
       </div>
     </Modal>
   );

@@ -95,14 +95,21 @@ class CompanyRoleIn(BaseModel):
 
 
 # ------------------------------------------------------------------ Médico
+class HorariosIn(BaseModel):
+    """Horário semanal do médico definido pelo admin: os mesmos início/fim em cada dia marcado."""
+    days: list[int] = Field(min_length=1)  # 0=Seg ... 6=Dom
+    start: str = Field(pattern=r"^\d{2}:\d{2}$")
+    end: str = Field(pattern=r"^\d{2}:\d{2}$")
+
+
 class DoctorIn(BaseModel):
     name: str = Field(min_length=3)
     email: str
     crm: str
     uf: str = Field(min_length=2, max_length=2)
-    especialidade: str = "Medicina do Trabalho"
+    especialidade: str | None = None  # sem valor: mantém a atual (ou "Medicina do Trabalho" no cadastro)
     telefone: str | None = None
-    horarios: str | None = None  # só informativo na edição
+    horarios: HorariosIn | None = None  # sem valor: a agenda do médico não é alterada
 
 
 class DoctorStatusIn(BaseModel):

@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..database import get_db
 from ..deps import get_current_user
-from ..models import Aso, Consultation, Doctor, Document, Notification, Role, User
+from ..models import Aso, Consultation, Doctor, Document, Invoice, Notification, Role, SstDocument, User
 from ..security import decode_token, token_revoked
 from ..services.aso_pdf import build_aso_pdf
 from ..services.utils import time_ago
@@ -94,3 +94,50 @@ def download_document(doc_id: int, token: str | None = Query(None), magic: str |
     if not file.is_file():
         raise HTTPException(404, "Arquivo não encontrado no servidor")
     return FileResponse(file, filename=doc.name)
+
+
+def _token_user(db: Session, token: str | None) -> User | None:
+    """Usuário (admin, RH ou médico) dono do token passado na URL, ou None."""
+    if not token:
+        return None
+    try:
+        payload = decode_token(token)
+    except jwt.PyJWTError:
+        return None
+    if payload.get("role") == Role.employee.value:
+        return None
+    user = db.get(User, int(payload["sub"]))
+    if user is None or not user.is_active or token_revoked(payload, user.password_changed_at):
+        return None
+    return user
+
+
+def _stored_file(stored: str | None, name: str | None):
+    file = settings.upload_dir / PureWindowsPath(stored or "").name
+    if not stored or not file.is_file():
+        raise HTTPException(404, "Arquivo não encontrado no servidor")
+    return FileResponse(file, filename=name or file.name)
+
+
+@router.get("/sst-documents/{doc_id}/download")
+def download_sst(doc_id: int, token: str | None = Query(None), db: Session = Depends(get_db)):
+    """Documento de SST: equipe administrativa ou o RH da própria empresa."""
+    d = db.get(SstDocument, doc_id)
+    if d is None:
+        raise HTTPException(404, "Documento não encontrado")
+    user = _token_user(db, token)
+    if user is None or not (user.role == Role.admin or (user.role == Role.company and user.company_id == d.company_id)):
+        raise HTTPException(403, "Sem permissão")
+    return _stored_file(d.path, d.name)
+
+
+@router.get("/invoices/{invoice_id}/nf")
+def download_nf(invoice_id: int, token: str | None = Query(None), db: Session = Depends(get_db)):
+    """Nota fiscal: só a equipe administrativa (a aba Financeiro não aparece para as empresas)."""
+    i = db.get(Invoice, invoice_id)
+    if i is None:
+        raise HTTPException(404, "Fatura não encontrada")
+    user = _token_user(db, token)
+    if user is None or user.role != Role.admin:
+        raise HTTPException(403, "Sem permissão")
+    return _stored_file(i.nf_path, i.nf_name)

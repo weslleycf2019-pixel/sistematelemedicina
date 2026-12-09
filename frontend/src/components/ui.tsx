@@ -83,6 +83,19 @@ export const STATUS_VARIANT: Record<string, Variant> = {
   Agendada: "info", "Em espera": "warning", "Em andamento": "success", Concluída: "gray", Cancelada: "gray",
   "ASO Emitido": "success", "ASO Pendente": "warning", "No-show": "danger",
 };
+/**
+ * Telas de Consultas: só três status. Agendada conta como "Em espera" e consulta com ASO (pendente ou emitido)
+ * como "Concluída". Cancelada e No-show não têm status aqui: essas consultas não aparecem nas listas.
+ */
+const CONSULT_STATUS: Record<string, string> = {
+  Agendada: "Em espera", "Em espera": "Em espera", "Em andamento": "Em andamento", "ASO Pendente": "Concluída", "ASO Emitido": "Concluída",
+};
+export const CONSULT_STATUSES = ["Em espera", "Em andamento", "Concluída"];
+export const consultStatus = (status: string): string | undefined => CONSULT_STATUS[status];
+export const ConsultStatusBadge = ({ status }: { status: string }) => {
+  const s = consultStatus(status) ?? status;
+  return <Badge variant={STATUS_VARIANT[s]} dot>{s}</Badge>;
+};
 export const EMP_STATUS_VARIANT: Record<string, Variant> = { Ativo: "success", Afastado: "warning", Desligado: "gray" };
 export const RISK_VARIANT: Record<number, Variant> = { 1: "success", 2: "info", 3: "warning", 4: "danger" };
 

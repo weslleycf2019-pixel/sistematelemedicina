@@ -3,8 +3,8 @@
  * Cada portal fica protegido por <RequireAuth> e usa o <PortalLayout>.
  */
 import {
-  BarChart3, Building2, Calendar, CalendarPlus, Clock, FileCheck, LayoutDashboard, ScrollText, Settings,
-  Shield, Stethoscope, User, Users, Video,
+  BarChart3, Building, Building2, Calendar, CalendarPlus, CircleDollarSign, Clock, FileCheck, FolderOpen, LayoutDashboard, ScrollText,
+  Send, Settings, Shield, Stethoscope, TriangleAlert, User, Users, Video,
 } from "lucide-react";
 import { createBrowserRouter, Navigate, RouterProvider } from "react-router-dom";
 import { LoginPage } from "./components/LoginPage";
@@ -38,6 +38,10 @@ const adminNav = [
   { to: "/admin/doctors", icon: Stethoscope, label: "Médicos" },
   { to: "/admin/employees", icon: Users, label: "Funcionários" },
   { to: "/admin/consultations", icon: Video, label: "Consultas" },
+  { to: "/admin/esocial", icon: Send, label: "eSocial" },
+  { to: "/admin/sst-documents", icon: FolderOpen, label: "Documentos SST" },
+  { to: "/admin/cats", icon: TriangleAlert, label: "CAT" },
+  { to: "/admin/financeiro", icon: CircleDollarSign, label: "Financeiro" },
   { to: "/admin/reports", icon: BarChart3, label: "Relatórios" },
   { to: "/admin/activity-log", icon: ScrollText, label: "Log de Atividades" },
   { to: "/admin/settings", icon: Settings, label: "Configurações" },
@@ -49,7 +53,10 @@ const companyNav = [
   { to: "/company/consultations", icon: Video, label: "Consultas" },
   { to: "/company/asos", icon: FileCheck, label: "ASOs" },
   { to: "/company/departments", icon: Building2, label: "Departamentos" },
+  { to: "/company/cats", icon: TriangleAlert, label: "CAT" },
+  { to: "/company/company", icon: Building, label: "Ficha da Empresa" },
   { to: "/company/reports", icon: BarChart3, label: "Relatórios" },
+  { to: "/company/profile", icon: User, label: "Meu Perfil" },
 ];
 const doctorNav = [
   { to: "/doctor/dashboard", icon: Calendar, label: "Agenda do Dia" },
@@ -81,6 +88,10 @@ const router = createBrowserRouter([
       { path: "employees", element: <A.Employees /> },
       { path: "employees/:id", element: <A.EmployeeDetail /> },
       { path: "consultations", element: <A.Consultations /> },
+      { path: "esocial", element: <A.Esocial /> },
+      { path: "sst-documents", element: <A.SstDocuments /> },
+      { path: "cats", element: <A.Cats /> },
+      { path: "financeiro", element: <A.Financeiro /> },
       { path: "reports", element: <A.Reports /> },
       { path: "activity-log", element: <A.ActivityLog /> },
       { path: "settings", element: <A.SettingsPage /> },
@@ -94,17 +105,21 @@ const router = createBrowserRouter([
   {
     path: "/company",
     element: <RequireAuth portal="company"><PortalLayout portal="company" nav={companyNav} headerLeft={<CompanyHeader />}
-      menu={[{ icon: User, label: "Meu Perfil", to: "/company/dashboard" }, { icon: Settings, label: "Configurações", to: "/company/departments" }]} /></RequireAuth>,
+      menu={[{ icon: User, label: "Meu Perfil", to: "/company/profile" }, { icon: Building, label: "Ficha da Empresa", to: "/company/company" }]} /></RequireAuth>,
     children: [
       { index: true, element: <Navigate to="dashboard" replace /> },
       { path: "dashboard", element: <C.Dashboard /> },
       { path: "employees", element: <C.Employees /> },
       { path: "employees/new", element: <C.EmployeeNew /> },
       { path: "employees/import", element: <C.EmployeeImport /> },
+      { path: "employees/:id", element: <C.EmployeePage /> },
       { path: "schedule", element: <C.Schedule /> },
       { path: "consultations", element: <C.Consultations /> },
       { path: "asos", element: <C.Asos /> },
       { path: "departments", element: <C.Departments /> },
+      { path: "cats", element: <C.Cats /> },
+      { path: "company", element: <C.CompanySheet /> },
+      { path: "profile", element: <C.Profile /> },
       { path: "reports", element: <C.Reports /> },
     ],
   },

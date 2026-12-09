@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from .config import settings
 from .database import SessionLocal
 from .migrate import run_migrations
-from .routers import admin, auth, common, company, consultation, doctor, employee
+from .routers import admin, admin_sst, auth, common, company, consultation, doctor, employee
 from .seed import seed
 from .services.jobs import scheduler_loop
 from .services.mailer import email_enabled
@@ -56,7 +56,7 @@ app.add_middleware(
     allow_credentials=True, allow_methods=["*"], allow_headers=["*"],
 )
 
-for r in (auth, common, admin, company, doctor, employee, consultation):
+for r in (auth, common, admin, admin_sst, company, doctor, employee, consultation):
     app.include_router(r.router)
 
 

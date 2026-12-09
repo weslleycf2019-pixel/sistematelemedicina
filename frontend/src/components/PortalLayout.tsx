@@ -45,7 +45,7 @@ export function PortalLayout({ portal, nav, dark, menu, notificationsLink, heade
       <div className={`h-16 flex items-center px-5 border-b flex-shrink-0 ${dark ? "border-white/10" : "border-border"}`}>
         <Logo variant={dark ? "white" : "default"} />
       </div>
-      <nav className="flex-1 py-3 overflow-y-auto">
+      <nav className="flex-1 py-3 overflow-y-auto no-scrollbar">
         {nav.map((item) => (
           <NavLink key={item.to} to={item.to} onClick={() => setMobile(false)}
             className={({ isActive }) => `flex items-center gap-3 h-11 ${dark ? "px-5" : "px-4"} mx-2 transition-colors border-l-[3px] ${R} ${

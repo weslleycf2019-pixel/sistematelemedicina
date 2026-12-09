@@ -26,7 +26,7 @@ export type Company = {
 export type Doctor = {
   id: number; name: string; crm: string; crm_numero: string; uf: string; esp: string; email: string; telefone: string;
   cidade: string; bio: string; status: string; empresas: number; consultas: number; desde: string; empresaList: string[];
-  horarios: string; certificacoes: { name: string; issuer: string; expiry: string }[];
+  horarios: string; agenda: { days: number[]; start: string; end: string; uniform: boolean }; certificacoes: { name: string; issuer: string; expiry: string }[];
   user_id: number; certificado: { subject: string; valid_until: string } | null;
 };
 
@@ -34,6 +34,35 @@ export type EmployeeDetail = {
   employee: Employee;
   history: { id: number; date: string; type: string; result: string; doctor: string; duration: string; aso: boolean; aso_id: number | null; restrictions: string | null }[];
   exams: Exam[];
+  esocial: EsocialProfile;
+};
+
+/** Dados do funcionário usados nos eventos S-2210, S-2220 e S-2240. */
+export type EsocialProfile = {
+  situacao: string; situacao_variant: string; pendencias: string[]; matricula: string; categoria: string; cbo: string;
+  s2220_transmitidos: number; s2220_pendentes: number;
+};
+
+/** CAT — Comunicação de Acidente de Trabalho (S-2210). Campos extras só no detalhe. */
+export type Cat = {
+  id: number; code: string; employee_id: number; func: string; cpf: string; cargo: string; empresa: string; company_id: number;
+  tipo_cat: string; tipo_acidente: string; data: string; data_iso: string; parte_corpo: string; afastamento: boolean; obito: boolean;
+  prazo: string; status: string; status_variant: string; esocial_sent: boolean; esocial_receipt: string; esocial_sent_at: string;
+  registrada_por: string; registrada_em: string;
+  horas_trabalhadas?: string; local?: string; lateralidade?: string; agente_causador?: string; descricao?: string;
+  registro_policial?: boolean; atendimento_em?: string; medico_nome?: string; medico_crm?: string; cid?: string; diagnostico?: string;
+};
+
+export type SstDoc = {
+  id: number; company_id: number; empresa: string; tipo: string; name: string; size: string; valid_until: string; valid_until_iso: string;
+  notes: string; status: string; status_variant: string; uploaded_by: string; uploaded_at: string;
+};
+
+export type Invoice = {
+  id: number; company_id: number; empresa: string; razao: string; cnpj: string; competencia: string; competencia_label: string;
+  exames: number; valor: string; valor_centavos: number; vencimento: string; vencimento_iso: string; status: string;
+  status_variant: string; status_raw: string; paga_em: string; paga_em_iso: string; numero_nf: string; nf_emitida_em: string;
+  nf_emitida_em_iso: string; nf_file: string;
 };
 
 /** Exame complementar (audiometria, hemograma...). performed_at/valid_until em AAAA-MM-DD para os formulários. */

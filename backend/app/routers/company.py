@@ -18,8 +18,8 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..deps import get_company_user
 from ..models import (
-    Aso, CompanyDoctor, ComplementaryExam, Consultation, ConsultationStatus, Department, Doctor, Employee,
-    EmployeeStatus, Position, Risk, User,
+    Aso, Cat, CompanyDoctor, ComplementaryExam, Consultation, ConsultationStatus, Department, Doctor, Employee,
+    EmployeeStatus, Position, Risk, SstDocument, User,
 )
 from ..schemas import (
     CancelIn, DepartmentIn, EmployeeIn, EmployeeUpdate, ExamIn, PositionIn, PositionRisksIn, PositionUpdate,
@@ -36,8 +36,9 @@ from ..services.scheduling import (
     cancel_consultation, create_consultation, day_slots, notify_employee_cancelled, notify_employee_scheduled,
     reschedule_consultation, when_label,
 )
-from ..services.serializers import DONE, consultation_out, employee_out
-from ..services.utils import MESES_CAP, fmt_date
+from ..services.serializers import DONE, company_out, consultation_out, employee_out
+from ..services.sst import CatIn, apply_cat, cat_out, sst_out
+from ..services.utils import MESES_CAP, fmt_date, fmt_datetime, time_ago
 from .admin import employee_detail_data
 
 router = APIRouter(prefix="/api/company", tags=["Portal da Empresa"])
@@ -490,6 +491,9 @@ class EsocialSentIn(BaseModel):
 def esocial_mark_sent(aso_id: int, body: EsocialSentIn, user: User = RH, db: Session = Depends(get_db)):
     aso = _company_aso(db, user, aso_id)
     aso.esocial_sent = body.sent
+    aso.esocial_sent_at = datetime.now() if body.sent else None
+    if not body.sent:
+        aso.esocial_receipt = None
     log_activity(db, "ASO", f"S-2220 do ASO nº {aso.id:06d} ({aso.consultation.employee.name}) marcado como "
                  f"{'transmitido' if body.sent else 'pendente'} no eSocial", user.name, user.company)
     db.commit()
@@ -525,3 +529,103 @@ def reports(user: User = RH, db: Session = Depends(get_db)):
         "pendentes": [{"name": e["name"], "cargo": e["cargo"], "ultimo": e["ultimo_data"], "venc": e["proximo"],
                        "status": status_map(e["periodico"])} for e in pend],
     }
+
+
+# ================================================================ Meu perfil
+class ProfileIn(BaseModel):
+    name: str
+
+
+@router.get("/profile")
+def profile(user: User = RH, db: Session = Depends(get_db)):
+    return {"id": user.id, "name": user.name, "email": user.email, "company_role": user.company_role or "Operador",
+            "company": user.company.razao, "fantasia": user.company.fantasia,
+            "last_login": fmt_datetime(user.last_login) if user.last_login else "—",
+            "created_at": fmt_date(user.created_at),
+            "password_changed": fmt_datetime(user.password_changed_at) if user.password_changed_at else "Nunca"}
+
+
+@router.put("/profile")
+def update_profile(body: ProfileIn, user: User = RH, db: Session = Depends(get_db)):
+    name = body.name.strip()
+    if len(name) < 3:
+        raise HTTPException(422, "Informe o nome completo")
+    user.name = name[:160]
+    db.commit()
+    return profile(user, db)
+
+
+# ================================================================ Ficha da empresa
+@router.get("/company")
+def company_sheet(user: User = RH, db: Session = Depends(get_db)):
+    c = user.company
+    employees = [employee_out(e) for e in c.employees]
+    active = [e for e in employees if e["status"] != "Desligado"]
+    docs = db.query(SstDocument).filter(SstDocument.company_id == c.id).order_by(SstDocument.created_at.desc()).all()
+    return {
+        "company": company_out(c),
+        "stats": {"funcionarios": len(active), "departamentos": len(c.departments),
+                  "em_dia": sum(1 for e in active if e["periodico"] == "Em dia"),
+                  "vencidos": sum(1 for e in active if e["periodico"] in ("Vencido", "Sem exame"))},
+        "doctors": [{"id": l.doctor.id, "name": l.doctor.user.name, "crm": l.doctor.crm_label, "esp": l.doctor.especialidade,
+                     "coord": l.coordenador, "desde": fmt_date(l.since)} for l in c.doctor_links if l.doctor.user.is_active],
+        "users": [{"id": u.id, "name": u.name, "email": u.email, "role": u.company_role or "Operador",
+                   "active": u.is_active, "acesso": time_ago(u.last_login) if u.last_login else "Nunca acessou"}
+                  for u in c.users],
+        "documents": [sst_out(d) for d in docs],
+    }
+
+
+# ================================================================ CAT (S-2210)
+def _cat(db: Session, user: User, cat_id: int) -> Cat:
+    c = db.get(Cat, cat_id)
+    if c is None or c.company_id != user.company_id:
+        raise HTTPException(404, "CAT não encontrada")
+    return c
+
+
+@router.get("/cats")
+def list_cats(user: User = RH, db: Session = Depends(get_db)):
+    items = db.query(Cat).filter(Cat.company_id == user.company_id).order_by(Cat.data_acidente.desc()).all()
+    return [cat_out(c) for c in items]
+
+
+@router.get("/cats/{cat_id}")
+def get_cat(cat_id: int, user: User = RH, db: Session = Depends(get_db)):
+    return cat_out(_cat(db, user, cat_id), full=True)
+
+
+@router.post("/cats", status_code=201)
+def create_cat(body: CatIn, user: User = RH, db: Session = Depends(get_db)):
+    e = _employee(db, user, body.employee_id)
+    c = Cat(company_id=user.company_id, created_by=user.name)
+    apply_cat(c, body)
+    db.add(c)
+    db.flush()
+    log_activity(db, "CAT", f"CAT-{c.id:05d} registrada para {e.name} ({c.tipo_acidente.lower()})", user.name, user.company)
+    notify_admins(db, f"Nova CAT de {user.company.fantasia}: {e.name} — transmitir o S-2210")
+    db.commit()
+    return cat_out(c, full=True)
+
+
+@router.put("/cats/{cat_id}")
+def edit_cat(cat_id: int, body: CatIn, user: User = RH, db: Session = Depends(get_db)):
+    c = _cat(db, user, cat_id)
+    if c.esocial_sent:
+        raise HTTPException(409, "CAT já transmitida ao eSocial não pode ser alterada. Fale com a ConsultService.")
+    _employee(db, user, body.employee_id)
+    apply_cat(c, body)
+    log_activity(db, "CAT", f"CAT-{c.id:05d} alterada", user.name, user.company)
+    db.commit()
+    return cat_out(c, full=True)
+
+
+@router.delete("/cats/{cat_id}")
+def delete_cat(cat_id: int, user: User = RH, db: Session = Depends(get_db)):
+    c = _cat(db, user, cat_id)
+    if c.esocial_sent:
+        raise HTTPException(409, "CAT já transmitida ao eSocial não pode ser excluída.")
+    log_activity(db, "CAT", f"CAT-{c.id:05d} de {c.employee.name} excluída", user.name, user.company)
+    db.delete(c)
+    db.commit()
+    return {"ok": True}

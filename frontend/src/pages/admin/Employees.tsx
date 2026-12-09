@@ -1,8 +1,7 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Ban, CalendarPlus, Download, Eye, Pencil } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { EmployeeEditModal } from "../../components/EmployeeForm";
-import { ExamsPanel } from "../../components/ExamsPanel";
 import {
   Badge, BTN, Breadcrumb, Card, ConfirmModal, EMP_STATUS_VARIANT, fs, InfoRows, Loader, PageHeader, R, RESULT_VARIANT,
   RowMenu, SearchInput, Table, TableFooter, Td, Tr, TYPE_VARIANT, initials,
@@ -75,7 +74,7 @@ export function Employees() {
 }
 
 /** Ficha do funcionário — usada no Admin (e reaproveitável no RH). */
-export function EmployeeDetailView({ portal, data, onEdit, backTo }: { portal: "admin" | "company"; data: EmployeeDetail; onEdit: () => void; backTo: string }) {
+export function EmployeeDetailView({ portal, data, onEdit, backTo, actions }: { portal: "admin" | "company"; data: EmployeeDetail; onEdit: () => void; backTo: string; actions?: ReactNode }) {
   const e = data.employee;
   return (
     <div>
@@ -96,6 +95,7 @@ export function EmployeeDetailView({ portal, data, onEdit, backTo }: { portal: "
               <div><p style={fs("h2", "bold")}>{e.asos}</p><p className="text-text-muted" style={fs("xs")}>ASOs</p></div>
               <div><p className="text-text-muted" style={fs("xs")}>Desde</p><p style={fs("sm", "medium")}>{e.admissao}</p></div>
             </div>
+            {actions}
             <button onClick={onEdit} className={BTN.outline}>Editar</button>
           </div>
         </div>
@@ -145,9 +145,6 @@ export function EmployeeDetailView({ portal, data, onEdit, backTo }: { portal: "
                   {e.riscos.length ? e.riscos.map((r) => <Badge key={r.id} variant={r.type}>{r.name} ({r.tipo})</Badge>) : <span className="text-text-muted" style={fs("sm")}>Nenhum risco vinculado</span>}
                 </div>
               </div>
-            </Card>
-            <Card className="p-5">
-              <ExamsPanel portal={portal} employeeId={e.id} />
             </Card>
           </div>
         </div>

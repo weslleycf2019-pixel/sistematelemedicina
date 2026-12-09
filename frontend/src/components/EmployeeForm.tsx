@@ -17,8 +17,10 @@ export function EmployeeEditModal({ portal, employee, onClose, onSaved }: { port
     nome: employee.name, cpf: employee.cpf, rg: employee.rg === "—" ? "" : employee.rg, nascimento: employee.nascimento_iso,
     sexo: employee.sexo === "—" ? "" : employee.sexo, email: employee.email, telefone: employee.telefone,
     position_id: employee.position_id, admissao: employee.admissao_iso, status: employee.status,
-    matricula: employee.matricula ?? "",
   });
+  // Departamento só filtra a lista de cargos: o que é salvo é o cargo (que pertence a um departamento).
+  const [deptId, setDeptId] = useState<number | null>(employee.dept_id);
+  const positions = depts.data?.find((d) => d.id === deptId)?.positions ?? [];
   const [busy, setBusy] = useState(false);
   const set = (k: string, v: unknown) => setF((x) => ({ ...x, [k]: v }));
   const base = portal === "admin" ? "/api/admin/employees" : "/api/company/employees";
@@ -53,19 +55,25 @@ export function EmployeeEditModal({ portal, employee, onClose, onSaved }: { port
         <div className="border-t border-border pt-4 mt-4 space-y-3">
           {section("Vínculo Profissional")}
           <div className="grid grid-cols-2 gap-4">
-            {portal === "company" ? (
-              <Field label="Cargo" className="col-span-2">
-                <select value={f.position_id ?? ""} onChange={(e) => set("position_id", e.target.value ? Number(e.target.value) : null)} className={INPUT}>
+            {portal === "company" ? (<>
+              <Field label="Departamento">
+                <select value={deptId ?? ""} onChange={(e) => { setDeptId(e.target.value ? Number(e.target.value) : null); set("position_id", null); }} className={INPUT}>
                   <option value="">Selecionar</option>
-                  {depts.data?.map((d) => <optgroup key={d.id} label={d.name}>{d.positions.map((p) => <option key={p.id} value={p.id}>{p.cargo}</option>)}</optgroup>)}
+                  {depts.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                 </select>
               </Field>
-            ) : (
-              <Field label="Departamento / Cargo" className="col-span-2"><input disabled value={`${employee.dept} / ${employee.cargo}`} className={`${INPUT} opacity-60`} /></Field>
-            )}
+              <Field label="Cargo">
+                <select value={f.position_id ?? ""} onChange={(e) => set("position_id", e.target.value ? Number(e.target.value) : null)} className={INPUT} disabled={!deptId}>
+                  <option value="">{deptId ? "Selecionar" : "Escolha o departamento"}</option>
+                  {positions.map((p) => <option key={p.id} value={p.id}>{p.cargo}</option>)}
+                </select>
+              </Field>
+            </>) : (<>
+              <Field label="Departamento"><input disabled value={employee.dept} className={`${INPUT} opacity-60`} /></Field>
+              <Field label="Cargo"><input disabled value={employee.cargo} className={`${INPUT} opacity-60`} /></Field>
+            </>)}
             <Field label="Data de Admissão"><input type="date" value={f.admissao} onChange={(e) => set("admissao", e.target.value)} className={INPUT} /></Field>
             <Field label="Status"><select value={f.status} onChange={(e) => set("status", e.target.value)} className={INPUT}><option>Ativo</option><option>Afastado</option><option>Desligado</option></select></Field>
-            <Field label="Matrícula eSocial" className="col-span-2"><input value={f.matricula} onChange={(e) => set("matricula", e.target.value)} className={INPUT} placeholder="A mesma do S-2200 (admissão)" /></Field>
           </div>
         </div>
       </div>
