@@ -5,6 +5,8 @@
  */
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
+@source not "../tests";
+@source not "../dist";
 
 :root {
   --font-size: 15px;
