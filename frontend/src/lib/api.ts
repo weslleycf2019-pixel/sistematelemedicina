@@ -36,7 +36,7 @@ function errorMessage(data: unknown, status: number): string {
 export async function request<T = unknown>(
   method: string,
   path: string,
-  options: { portal?: Portal; body?: unknown; form?: FormData } = {},
+  options: { portal?: Portal; body?: unknown; form?: FormData; signal?: AbortSignal } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {};
   const token = options.portal ? getToken(options.portal) : null;
@@ -47,8 +47,9 @@ export async function request<T = unknown>(
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(options.body);
   }
-  const res = await fetch(path, { method, headers, body });
+  const res = await fetch(path, { method, headers, body, signal: options.signal });
   const data = res.headers.get("content-type")?.includes("json") ? await res.json() : null;
+  options.signal?.throwIfAborted();
   if (!res.ok) {
     if (res.status === 401 && options.portal) {
       clearToken(options.portal);
@@ -61,7 +62,7 @@ export async function request<T = unknown>(
 
 /** Atalhos: api("admin").get("/api/admin/dashboard") */
 export const api = (portal?: Portal) => ({
-  get: <T,>(path: string) => request<T>("GET", path, { portal }),
+  get: <T,>(path: string, signal?: AbortSignal) => request<T>("GET", path, { portal, signal }),
   post: <T,>(path: string, body?: unknown) => request<T>("POST", path, { portal, body }),
   put: <T,>(path: string, body?: unknown) => request<T>("PUT", path, { portal, body }),
   patch: <T,>(path: string, body?: unknown) => request<T>("PATCH", path, { portal, body }),
