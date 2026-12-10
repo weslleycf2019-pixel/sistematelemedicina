@@ -1,144 +1,211 @@
-import { useState } from "react";
-import { Ban, Building2, Check, Eye, Info, Pencil, Plus, ShieldCheck, Stethoscope, UserCheck, UserCog, UserX } from "lucide-react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useRef, useState } from "react";
+import { Ban, Building2, Check, Eye, Pencil, Plus, Search, ShieldCheck, Stethoscope, UserCheck, UserCog, UserX, X } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
-  Avatar, Badge, BTN, Breadcrumb, Card, ConfirmModal, EMP_STATUS_VARIANT, Field, fs, INPUT, InfoRows, Loader, Modal,
-  PageHeader, R, RISK_VARIANT, RowMenu, SearchInput, Table, TableFooter, Td, Tr,
+  Avatar, Badge, BTN, Breadcrumb, Card, ConfirmModal, EMP_STATUS_VARIANT, ErrorBox, Field, fs, INPUT, InfoRows,
+  Loader, Modal, PageHeader, R, RISK_VARIANT, RowMenu, Spinner, Table, TableFooter, Td, Tr,
 } from "../../components/ui";
 import { useAccountActions } from "../../components/AccountActions";
 import { api, inviteMessage } from "../../lib/api";
 import { useApi, useToast } from "../../lib/hooks";
-import { UFS, type Company, type Employee } from "../../lib/types";
+import { type Company, type Employee } from "../../lib/types";
+import { CompanyDialog, CompanyMenu } from "./CompanyControls";
+import { CompanyForm, companyErrorMessage } from "./CompanyForm";
 
-const EMPTY = { razao: "", fantasia: "", cnpj: "", cnae: "", risco: 1, endereco: "", cidade: "", estado: "SP", telefone: "", email: "", gestor_nome: "", gestor_email: "" };
-type Form = typeof EMPTY;
+const companyName = (company: Company) => company.fantasia || company.razao;
+const companyPath = (company: Company) => `/admin/companies/${company.id}`;
+const searchKey = (value: string) => value.normalize("NFD").toLowerCase().replace(/[^a-z0-9]/g, "");
 
-/** Modal de cadastro/edição de empresa. */
-function CompanyForm({ initial, onClose, onSaved }: { initial?: Company; onClose: () => void; onSaved: () => void }) {
+function CompanyStatus({ company }: { company: Company }) {
+  return <Badge variant={company.status === "Ativa" ? "success" : "gray"} dot>{company.status}</Badge>;
+}
+
+function CompanyIdentity({ company }: { company: Company }) {
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-subtle">
+        <Building2 className="h-4 w-4 text-primary" strokeWidth={1.5} />
+      </div>
+      <div className="min-w-0 break-words">
+        <Link to={companyPath(company)} onClick={(event) => event.stopPropagation()} className="font-medium text-foreground hover:underline">
+          {companyName(company)}
+        </Link>
+        <p className="text-xs text-text-secondary">{company.razao}</p>
+      </div>
+    </div>
+  );
+}
+
+function CompanyStatusDialog({ company, onClose, onSaved }: {
+  company: Company;
+  onClose: () => void;
+  onSaved: (saved: Company) => void;
+}) {
   const toast = useToast();
-  const [f, setF] = useState<Form>(initial ? { ...EMPTY, ...initial, cnae: initial.cnae === "—" ? "" : initial.cnae,
-    endereco: initial.endereco === "—" ? "" : initial.endereco, telefone: initial.telefone === "—" ? "" : initial.telefone,
-    email: initial.email === "—" ? "" : initial.email } : EMPTY);
+  const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
-  const set = (k: keyof Form, v: string | number) => setF((x) => ({ ...x, [k]: v }));
+  const [error, setError] = useState("");
+  const active = company.status !== "Ativa";
+  const action = active ? "Reativar empresa" : "Desativar empresa";
 
-  const save = async () => {
+  async function confirm() {
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
+    setError("");
     try {
-      const r = initial
-        ? await api("admin").put(`/api/admin/companies/${initial.id}`, f)
-        : await api("admin").post<{ temp_password?: string; email_sent?: boolean }>("/api/admin/companies", f);
-      toast(initial ? "Empresa salva com sucesso" : inviteMessage("Empresa cadastrada.", r as { temp_password?: string; email_sent?: boolean }));
-      onSaved();
+      const saved = await api("admin").patch<Company>(`/api/admin/companies/${company.id}/status`, { active });
+      if (saved?.id !== company.id) throw new Error("Resposta de status inválida");
+      onSaved(saved);
       onClose();
-    } catch (e) {
-      toast((e as Error).message, "error");
+      toast(active ? "Empresa reativada" : "Empresa desativada");
+    } catch (failure) {
+      setError(companyErrorMessage(failure, "Não foi possível alterar o status da empresa. Tente novamente."));
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
-  };
+  }
 
-  const input = (k: keyof Form, placeholder = "") => <input value={f[k] as string} onChange={(e) => set(k, e.target.value)} className={INPUT} placeholder={placeholder} />;
   return (
-    <Modal title={initial ? "Editar Empresa" : "Cadastrar Empresa"} onClose={onClose} width={600}
-      footer={<><button onClick={onClose} className={BTN.ghost}>Cancelar</button>
-        <button onClick={save} disabled={busy || !f.razao || !f.cnpj} className={BTN.primary}>{initial ? "Salvar Alterações" : "Cadastrar"}</button></>}>
-      <div className="space-y-4">
-        <Field label="Razão Social *">{input("razao", "Empresa Ltda")}</Field>
-        <Field label="Nome Fantasia">{input("fantasia", "Nome Fantasia")}</Field>
-        <div className="grid grid-cols-2 gap-4">
-          <Field label="CNPJ *">{input("cnpj", "XX.XXX.XXX/XXXX-XX")}</Field>
-          <Field label="CNAE">{input("cnae", "CNAE")}</Field>
-        </div>
-        <Field label="Grau de Risco">
-          <select value={f.risco} onChange={(e) => set("risco", Number(e.target.value))} className={INPUT}>{[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}</option>)}</select>
-        </Field>
-        <Field label="Endereço">{input("endereco")}</Field>
-        <div className="grid grid-cols-2 gap-4">
-          <Field label="Cidade">{input("cidade")}</Field>
-          <Field label="Estado"><select value={f.estado} onChange={(e) => set("estado", e.target.value)} className={INPUT}>{UFS.map((u) => <option key={u}>{u}</option>)}</select></Field>
-        </div>
-        <div className="grid grid-cols-2 gap-4">
-          <Field label="Telefone">{input("telefone")}</Field>
-          <Field label="Email">{input("email")}</Field>
-        </div>
-        {!initial && (
-          <div className="border-t border-border pt-4 mt-4">
-            <h3 className="mb-3">Primeiro Usuário (Gestor de RH)</h3>
-            <div className="grid grid-cols-2 gap-4">
-              <Field label="Nome">{input("gestor_nome")}</Field>
-              <Field label="Email">{input("gestor_email")}</Field>
-            </div>
-            <div className={`mt-3 p-3 bg-info/10 border border-info/20 flex items-start gap-2 ${R}`}>
-              <Info className="w-4 h-4 text-info flex-shrink-0 mt-0.5" strokeWidth={1.5} />
-              <p className="text-info" style={fs("sm")}>O gestor receberá um email com instruções para acessar o portal da empresa.</p>
-            </div>
-          </div>
-        )}
-      </div>
-    </Modal>
+    <CompanyDialog
+      title={action}
+      onClose={onClose}
+      busy={busy}
+      footer={<>
+        <button type="button" data-initial-focus onClick={onClose} disabled={busy} className={BTN.ghost}>Cancelar</button>
+        <button type="button" onClick={confirm} disabled={busy} className={active ? BTN.primary : BTN.danger}>
+          {busy ? "Atualizando status…" : action}
+        </button>
+      </>}
+    >
+      <p className="text-sm text-text-secondary">
+        O status de <strong className="text-foreground">{companyName(company)}</strong> será alterado para {active ? "Ativa" : "Inativa"}.
+      </p>
+      {error && <p role="alert" className="mt-3 rounded border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+    </CompanyDialog>
   );
 }
 
 export function Companies() {
   const navigate = useNavigate();
-  const toast = useToast();
+  const searchInput = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Company | null>(null);
   const [toggling, setToggling] = useState<Company | null>(null);
   const state = useApi<Company[]>("admin", "/api/admin/companies");
-  const list = (state.data ?? []).filter((c) => `${c.name} ${c.fantasia} ${c.cnpj}`.toLowerCase().includes(q.toLowerCase()));
+  const query = searchKey(q);
+  const list = (state.data ?? []).filter((company) =>
+    [company.fantasia, company.razao, company.cnpj].some((value) => searchKey(value).includes(query)));
 
-  const toggle = async () => {
-    if (!toggling) return;
-    await api("admin").patch(`/api/admin/companies/${toggling.id}/status`, { active: toggling.status !== "Ativa" });
-    toast(`Empresa ${toggling.status === "Ativa" ? "desativada" : "reativada"}`);
-    setToggling(null);
-    state.reload();
-  };
+  function clearSearch() {
+    setQ("");
+    searchInput.current?.focus();
+  }
+
+  function saveCompany(saved: Company) {
+    const company: Company = {
+      id: saved.id,
+      name: saved.name,
+      razao: saved.razao,
+      fantasia: saved.fantasia,
+      cnpj: saved.cnpj,
+      cnae: saved.cnae,
+      risco: saved.risco,
+      endereco: saved.endereco,
+      cidade: saved.cidade,
+      estado: saved.estado,
+      telefone: saved.telefone,
+      email: saved.email,
+      status: saved.status,
+      funcionarios: saved.funcionarios,
+      medicos: saved.medicos,
+      desde: saved.desde,
+    };
+    state.setData((previous) => [...(previous ?? []).filter((current) => current.id !== company.id), company]
+      .sort((left, right) => companyName(left).localeCompare(companyName(right), "pt-BR")));
+  }
+
+  function menu(company: Company) {
+    const active = company.status === "Ativa";
+    return (
+      <CompanyMenu label={`Ações de ${companyName(company)}`} items={[
+        { icon: Eye, label: "Ver detalhes", action: () => navigate(companyPath(company)) },
+        { icon: Pencil, label: "Editar empresa", action: () => setEditing(company) },
+        { icon: Ban, label: active ? "Desativar empresa" : "Reativar empresa", action: () => setToggling(company), danger: active },
+      ]} />
+    );
+  }
 
   return (
     <div>
-      <PageHeader title="Empresas" subtitle={`${state.data?.length ?? 0} cadastradas`}>
-        <SearchInput value={q} onChange={setQ} placeholder="Buscar empresa..." />
-        <button onClick={() => setCreating(true)} className={BTN.primary}><Plus className="w-4 h-4" strokeWidth={1.5} /> Nova Empresa</button>
+      <PageHeader title="Empresas" subtitle={state.data ? `${state.data.length} cadastradas` : undefined}>
+        <div className="relative w-full sm:w-64">
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
+          <input ref={searchInput} aria-label="Buscar empresas" value={q} onChange={(event) => setQ(event.target.value)}
+            placeholder="Buscar empresa..." className={`${INPUT} pl-9 pr-10`} />
+          {q && <button type="button" aria-label="Limpar busca" onClick={clearSearch}
+            className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-2 text-text-secondary hover:bg-surface-hover"><X className="h-4 w-4" /></button>}
+        </div>
+        <button type="button" onClick={() => setCreating(true)} className={BTN.primary} disabled={state.data === null}>
+          <Plus className="h-4 w-4" strokeWidth={1.5} /> Nova Empresa
+        </button>
       </PageHeader>
-      <Loader state={state}>{() => (
-        <Card className="overflow-hidden">
-          <Table headers={["Empresa", "CNPJ", "Grau de Risco", "Funcionários", "Médicos", "Status", ""]}>
-            {list.map((c) => (
-              <Tr key={c.id} onClick={() => navigate(`/admin/companies/${c.id}`)}>
-                <Td>
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-lg bg-primary-subtle flex items-center justify-center flex-shrink-0"><Building2 className="w-4 h-4 text-primary" strokeWidth={1.5} /></div>
-                    <div><p style={fs("sm", "medium")}>{c.fantasia}</p><p className="text-text-muted" style={fs("xs")}>{c.name}</p></div>
-                  </div>
-                </Td>
-                <Td muted>{c.cnpj}</Td>
-                <Td><Badge variant={RISK_VARIANT[c.risco]}>{c.risco}</Badge></Td>
-                <Td>{c.funcionarios}</Td>
-                <Td>{c.medicos}</Td>
-                <Td><Badge variant={c.status === "Ativa" ? "success" : "gray"} dot>{c.status}</Badge></Td>
-                <Td><RowMenu items={[
-                  { icon: Eye, label: "Ver detalhes", action: () => navigate(`/admin/companies/${c.id}`) },
-                  { icon: Pencil, label: "Editar empresa", action: () => setEditing(c) },
-                  { icon: Ban, label: c.status === "Ativa" ? "Desativar" : "Reativar", action: () => setToggling(c), danger: c.status === "Ativa" },
-                ]} /></Td>
-              </Tr>
-            ))}
-          </Table>
-          <TableFooter shown={list.length} total={state.data?.length ?? 0} />
+      {state.data === null ? (
+        state.error
+          ? <ErrorBox message="Não foi possível carregar as empresas." onRetry={state.reload} />
+          : <div role="status" aria-label="Carregando empresas"><Spinner full /></div>
+      ) : list.length === 0 ? (
+        <Card className="p-8 text-center">
+          <h2 className="font-semibold">{state.data.length ? "Nenhuma empresa encontrada" : "Nenhuma empresa cadastrada"}</h2>
+          <p className="mt-2 text-sm text-text-secondary">
+            {state.data.length ? "Tente outro nome, razão social ou CNPJ." : "Use Nova Empresa para fazer o primeiro cadastro."}
+          </p>
+          {state.data.length > 0 && <button type="button" onClick={clearSearch} className={`${BTN.outline} mt-4`}>Limpar pesquisa</button>}
         </Card>
-      )}</Loader>
-      {creating && <CompanyForm onClose={() => setCreating(false)} onSaved={state.reload} />}
-      {editing && <CompanyForm initial={editing} onClose={() => setEditing(null)} onSaved={state.reload} />}
-      {toggling && (
-        <ConfirmModal title="Confirmar Ação" icon={<Ban className="w-6 h-6" strokeWidth={1.5} />} danger={toggling.status === "Ativa"}
-          message={<>Você tem certeza de que deseja {toggling.status === "Ativa" ? "desativar" : "reativar"} a empresa <strong className="text-foreground">{toggling.fantasia}</strong>?</>}
-          warning={toggling.status === "Ativa" ? "Os usuários da empresa perderão o acesso ao portal enquanto ela estiver desativada." : undefined}
-          onConfirm={toggle} onClose={() => setToggling(null)} />
+      ) : (
+        <>
+          <Card className="hidden overflow-hidden md:block">
+            <Table headers={["Empresa", "CNPJ", "Grau de Risco", "Funcionários", "Médicos", "Status", ""]}>
+              {list.map((company) => (
+                <Tr key={company.id} onClick={() => navigate(companyPath(company))}>
+                  <Td><CompanyIdentity company={company} /></Td>
+                  <Td muted>{company.cnpj}</Td>
+                  <Td><Badge variant={RISK_VARIANT[company.risco]}>{company.risco}</Badge></Td>
+                  <Td>{company.funcionarios}</Td>
+                  <Td>{company.medicos}</Td>
+                  <Td><CompanyStatus company={company} /></Td>
+                  <Td>{menu(company)}</Td>
+                </Tr>
+              ))}
+            </Table>
+            <TableFooter shown={list.length} total={state.data.length} />
+          </Card>
+          <ul aria-label="Empresas cadastradas" className="space-y-3 md:hidden">
+            {list.map((company) => (
+              <li key={company.id}>
+                <Card className="p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <CompanyIdentity company={company} />
+                    {menu(company)}
+                  </div>
+                  <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-3 text-sm">
+                    <div><dt className="text-text-secondary">CNPJ</dt><dd className="break-words">{company.cnpj}</dd></div>
+                    <div><dt className="text-text-secondary">Status</dt><dd><CompanyStatus company={company} /></dd></div>
+                    <div><dt className="text-text-secondary">Grau de risco</dt><dd><Badge variant={RISK_VARIANT[company.risco]}>{company.risco}</Badge></dd></div>
+                    <div><dt className="text-text-secondary">Funcionários</dt><dd>{company.funcionarios}</dd></div>
+                    <div><dt className="text-text-secondary">Médicos</dt><dd>{company.medicos}</dd></div>
+                  </dl>
+                </Card>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
+      {creating && <CompanyForm onClose={() => setCreating(false)} onSaved={saveCompany} />}
+      {editing && <CompanyForm initial={editing} onClose={() => setEditing(null)} onSaved={saveCompany} />}
+      {toggling && <CompanyStatusDialog company={toggling} onClose={() => setToggling(null)} onSaved={saveCompany} />}
     </div>
   );
 }
