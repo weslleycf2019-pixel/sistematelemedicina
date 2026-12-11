@@ -13,10 +13,13 @@ type Form = typeof EMPTY;
 type TextField = keyof Omit<Form, "risco" | "estado">;
 type FieldErrors = Partial<Record<TextField, string>>;
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CNPJ_FORMAT = /^(?:[A-Z0-9]{12}\d{2}|[A-Z0-9]{2}\.[A-Z0-9]{3}\.[A-Z0-9]{3}\/[A-Z0-9]{4}-\d{2})$/i;
 const CNAE_FORMAT = /^(?:\d{7}|\d{2}\.?\d{2}-\d\/\d{2})$/;
 const compactCnpj = (value: string) => value.trim().toUpperCase().replace(/[./-]/g, "");
+
+export function isCompanyEmail(value: string) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+}
 
 // Receita Federal: converte cada caractere por ASCII - 48 e aplica módulo 11.
 function checkDigit(base: string): number {
@@ -54,9 +57,9 @@ function validate(form: Form, initial?: Company): FieldErrors {
   if (form.telefone.trim() && !isValidPhone(form.telefone.trim())) {
     errors.telefone = "Informe um telefone com DDD ou inclua + e o código do país.";
   }
-  if (form.email.trim() && !EMAIL.test(form.email.trim())) errors.email = "Informe um e-mail válido.";
+  if (form.email.trim() && !isCompanyEmail(form.email)) errors.email = "Informe um e-mail válido.";
   if (form.gestor_nome.trim() && form.gestor_nome.trim().length < 2) errors.gestor_nome = "Informe um nome com pelo menos 2 caracteres.";
-  if (form.gestor_email.trim() && !EMAIL.test(form.gestor_email.trim())) errors.gestor_email = "Informe um e-mail válido.";
+  if (form.gestor_email.trim() && !isCompanyEmail(form.gestor_email)) errors.gestor_email = "Informe um e-mail válido.";
   if (form.gestor_nome.trim() && !form.gestor_email.trim()) errors.gestor_email = "Informe o e-mail para cadastrar o gestor.";
   return errors;
 }
