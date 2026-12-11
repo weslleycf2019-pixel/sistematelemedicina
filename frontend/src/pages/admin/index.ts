@@ -1,5 +1,6 @@
 export { ActivityLog } from "./ActivityLog";
-export { Companies, CompanyDetail } from "./Companies";
+export { Companies } from "./Companies";
+export { CompanyDetail } from "./CompanyDetail";
 export { Consultations } from "./Consultations";
 export { Dashboard } from "./Dashboard";
 export { Doctors } from "./Doctors";
